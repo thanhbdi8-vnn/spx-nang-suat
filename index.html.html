@@ -1,0 +1,1252 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>SPX Năng Suất - Thống Kê Giao Hàng</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        spx: {
+                            DEFAULT: '#EE4D2D',
+                            dark: '#D73211',
+                            light: '#FFF1EE',
+                            50: '#FFF5F2',
+                            100: '#FFE4DC',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #F4F6F8;
+            -webkit-tap-highlight-color: transparent;
+        }
+        /* Ẩn mũi tên mặc định của input number */
+        input[type=number]::-webkit-inner-spin-button,
+        input[type=number]::-webkit-outer-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+        input[type=number] {
+            -moz-appearance: textfield;
+        }
+        /* Thanh cuộn mượt */
+        ::-webkit-scrollbar {
+            width: 4px;
+            height: 4px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #CBD5E1;
+            border-radius: 4px;
+        }
+        .safe-bottom {
+            padding-bottom: calc(5.2rem + env(safe-area-inset-bottom));
+        }
+        .pb-safe {
+            padding-bottom: env(safe-area-inset-bottom);
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+
+    <!-- Header cố định trên cùng -->
+    <header class="bg-spx text-white sticky top-0 z-30 shadow-md">
+        <div class="max-w-lg mx-auto px-4 py-3 flex items-center justify-between">
+            <div class="flex items-center space-x-2.5">
+                <div class="bg-white/20 p-1.5 rounded-xl backdrop-blur-sm">
+                    <i data-lucide="package-check" class="w-5 h-5 text-white"></i>
+                </div>
+                <div>
+                    <h1 class="font-bold text-base leading-tight tracking-tight">SPX Năng Suất</h1>
+                    <p class="text-[11px] text-white/85 font-medium">Thống kê giao hàng Tháng 12/2026</p>
+                </div>
+            </div>
+            <button onclick="openExportModal()" class="bg-white/20 hover:bg-white/30 active:scale-95 transition px-3 py-1.5 rounded-full text-xs font-semibold flex items-center space-x-1.5">
+                <i data-lucide="share-2" class="w-3.5 h-3.5"></i>
+                <span>Báo cáo Zalo</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Khung nội dung chính -->
+    <main class="flex-1 max-w-lg w-full mx-auto px-3 pt-4 safe-bottom">
+
+        <!-- Toast Thông báo tùy chỉnh -->
+        <div id="toast" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 hidden transition-all duration-300 w-[90%] max-w-sm">
+            <div class="bg-slate-900 text-white px-4 py-3 rounded-xl shadow-xl flex items-center space-x-2.5 text-sm font-medium">
+                <i id="toast-icon" data-lucide="check-circle" class="w-5 h-5 text-emerald-400 shrink-0"></i>
+                <span id="toast-message">Đã lưu thành công!</span>
+            </div>
+        </div>
+
+        <!-- ==================== TAB 1: TỔNG QUAN ==================== -->
+        <section id="tab-overview" class="space-y-4">
+            <!-- Bộ lọc loại đơn hàng -->
+            <div class="bg-white p-1 rounded-2xl shadow-sm border border-slate-100 grid grid-cols-3 gap-1">
+                <button onclick="setOrderType('delivered')" id="type-delivered" class="py-2 rounded-xl text-xs font-bold bg-spx text-white shadow-sm transition">Đã giao</button>
+                <button onclick="setOrderType('picked')" id="type-picked" class="py-2 rounded-xl text-xs font-semibold text-slate-500 hover:bg-slate-50 transition">Đã lấy</button>
+                <button onclick="setOrderType('returned')" id="type-returned" class="py-2 rounded-xl text-xs font-semibold text-slate-500 hover:bg-slate-50 transition">Đã trả</button>
+            </div>
+
+            <!-- 4 Thẻ KPI -->
+            <div class="grid grid-cols-2 gap-3">
+                <div class="bg-gradient-to-br from-spx to-[#FF7337] text-white rounded-2xl p-4 shadow-md shadow-spx/20">
+                    <div class="flex items-center space-x-1.5 text-white/90 text-xs font-medium mb-1">
+                        <i data-lucide="package" class="w-4 h-4"></i>
+                        <span id="stat-total-label">Tổng đơn giao</span>
+                    </div>
+                    <div id="stat-total-orders" class="text-3xl font-extrabold tracking-tight">0</div>
+                    <div id="stat-total-sub" class="text-[11px] text-white/85 mt-1">Đơn hàng đã giao</div>
+                </div>
+
+                <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
+                    <div class="flex items-center space-x-1.5 text-slate-500 text-xs font-medium mb-1">
+                        <i data-lucide="calendar-days" class="w-4 h-4 text-blue-500"></i>
+                        <span>Số ngày làm việc</span>
+                    </div>
+                    <div id="stat-total-days" class="text-3xl font-extrabold text-slate-800">0</div>
+                    <div class="text-[11px] text-slate-400 mt-1">Ngày có dữ liệu</div>
+                </div>
+
+                <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-100 flex items-center justify-between">
+                    <div>
+                        <span class="text-xs text-slate-500 font-medium block">Trung bình / ngày</span>
+                        <span id="stat-avg-orders" class="text-2xl font-extrabold text-slate-800">0</span>
+                    </div>
+                    <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-500 flex items-center justify-center">
+                        <i data-lucide="trending-up" class="w-5 h-5"></i>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-2xl p-3.5 shadow-sm border border-slate-100 flex items-center justify-between">
+                    <div>
+                        <span class="text-xs text-slate-500 font-medium block">Cao điểm nhất</span>
+                        <span id="stat-peak-day" class="text-sm font-extrabold text-amber-600 block mt-0.5">--/--</span>
+                        <span id="stat-peak-orders" class="text-[11px] text-slate-400 font-medium block">0 đơn hàng</span>
+                    </div>
+                    <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-500 flex items-center justify-center">
+                        <i data-lucide="flame" class="w-5 h-5"></i>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Thẻ tổng hợp Thu nhập theo bảng mẫu (Bảng 4, 5, 6) -->
+            <div class="bg-gradient-to-r from-emerald-600 to-teal-500 text-white rounded-2xl p-4 shadow-md shadow-emerald-600/15 space-y-3">
+                <div class="flex items-center justify-between gap-2">
+                    <div>
+                        <div class="flex items-center space-x-1.5 text-white/90 text-xs font-medium mb-0.5">
+                            <i data-lucide="wallet" class="w-4 h-4"></i>
+                            <span id="stat-income-label">Tổng thu nhập (Tạm tính)</span>
+                        </div>
+                        <div id="stat-total-income" class="text-2xl font-extrabold tracking-tight">0 đ</div>
+                    </div>
+                    <div class="text-right text-[11px] text-white/90 space-y-0.5 bg-black/15 px-3 py-2 rounded-xl shrink-0">
+                        <div>Giao: <b id="income-delivered-mini">0 đ</b></div>
+                        <div>Lấy: <b id="income-picked-mini">0 đ</b></div>
+                        <div>Hoàn: <b id="income-returned-mini">0 đ</b></div>
+                        <div>Thứ hạng: <b id="income-rank-mini">0 đ</b></div>
+                        <div>Khoảng cách: <b id="income-distance-mini">0 đ</b></div>
+                        <div class="pt-0.5 mt-0.5 border-t border-white/20">LCB: <b id="income-base-mini">0 đ</b></div>
+                    </div>
+                </div>
+                <!-- Chọn thứ hạng tự nhập -->
+                <div class="pt-2.5 border-t border-white/20 space-y-2">
+                    <div class="flex items-center justify-between gap-2">
+                        <label for="rank-select" class="text-xs font-semibold text-white/95 flex items-center space-x-1.5 shrink-0">
+                            <i data-lucide="award" class="w-4 h-4"></i>
+                            <span>Thứ hạng:</span>
+                        </label>
+                        <select id="rank-select" onchange="onRankChange()" class="bg-white/20 text-white font-bold text-xs rounded-xl px-3 py-1.5 border border-white/30 focus:outline-none focus:ring-2 focus:ring-white/50">
+                            <option value="0" class="text-slate-800">Chưa đạt thưởng (0%)</option>
+                            <option value="10" class="text-slate-800">Đồng (10%)</option>
+                            <option value="15" class="text-slate-800">Bạc (15%)</option>
+                            <option value="20" class="text-slate-800">Vàng (20%)</option>
+                            <option value="22" class="text-slate-800">Bạch Kim (22%)</option>
+                            <option value="26" class="text-slate-800">Kim Cương (26%)</option>
+                        </select>
+                    </div>
+                    <!-- Nhập phí khoảng cách theo bưu cục -->
+                    <div class="flex items-center justify-between gap-2">
+                        <label for="distance-input" class="text-xs font-semibold text-white/95 flex items-center space-x-1.5 shrink-0">
+                            <i data-lucide="map-pin" class="w-4 h-4"></i>
+                            <span>Khoảng cách (đ):</span>
+                        </label>
+                        <input type="number" id="distance-input" min="0" step="1000" placeholder="Nhập số tiền..." oninput="onDistanceChange()" class="w-36 bg-white/20 text-white placeholder-white/60 font-bold text-xs text-right rounded-xl px-3 py-1.5 border border-white/30 focus:outline-none focus:ring-2 focus:ring-white/50">
+                    </div>
+                </div>
+            </div>
+
+            <!-- Biểu đồ cột: Số đơn theo từng ngày -->
+            <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
+                <div class="flex items-center justify-between mb-3">
+                    <h2 class="font-bold text-sm text-slate-800 flex items-center space-x-1.5">
+                        <i data-lucide="bar-chart-3" class="w-4 h-4 text-spx"></i>
+                        <span>Số đơn theo từng ngày</span>
+                    </h2>
+                    <span class="text-[11px] font-medium text-slate-400">Đơn vị: đơn</span>
+                </div>
+                <div class="relative h-52 w-full">
+                    <canvas id="dailyBarChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Biểu đồ tròn & Bảng chi tiết theo nhóm cân nặng -->
+            <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100">
+                <div class="flex items-center justify-between mb-3">
+                    <h2 class="font-bold text-sm text-slate-800 flex items-center space-x-1.5">
+                        <i data-lucide="pie-chart" class="w-4 h-4 text-spx"></i>
+                        <span>Phân bổ theo nhóm cân nặng</span>
+                    </h2>
+                    <span id="heavy-count-badge" class="text-[11px] font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full">0 đơn &gt;2kg</span>
+                </div>
+                <div class="relative h-52 w-full flex items-center justify-center mb-4">
+                    <canvas id="weightPieChart"></canvas>
+                </div>
+                <div class="overflow-x-auto border-t border-slate-100 pt-3">
+                    <table class="w-full text-xs text-left">
+                        <thead>
+                            <tr class="text-slate-400 font-semibold border-b border-slate-100">
+                                <th class="pb-2">Mức cân nặng (kg)</th>
+                                <th class="pb-2 text-right">Số đơn</th>
+                                <th class="pb-2 text-right">Tỉ lệ</th>
+                                <th class="pb-2 text-right">Thành tiền</th>
+                            </tr>
+                        </thead>
+                        <tbody id="weight-summary-table" class="divide-y divide-slate-50">
+                            <!-- Render bằng JavaScript -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== TAB 2: NHẬP LIỆU ==================== -->
+        <section id="tab-input" class="hidden space-y-4">
+            <!-- Chọn loại đơn nhập liệu -->
+            <div class="bg-white p-1 rounded-2xl shadow-sm border border-slate-100 grid grid-cols-3 gap-1">
+                <button onclick="setInputOrderType('delivered')" id="input-type-delivered" class="py-2 rounded-xl text-xs font-bold bg-spx text-white shadow-sm transition">Đã giao</button>
+                <button onclick="setInputOrderType('picked')" id="input-type-picked" class="py-2 rounded-xl text-xs font-semibold text-slate-500 hover:bg-slate-50 transition">Đã lấy</button>
+                <button onclick="setInputOrderType('returned')" id="input-type-returned" class="py-2 rounded-xl text-xs font-semibold text-slate-500 hover:bg-slate-50 transition">Đã trả</button>
+            </div>
+
+            <!-- Thẻ chọn ngày & tổng đơn đang nhập -->
+            <div class="bg-gradient-to-br from-spx to-[#FF7337] rounded-2xl p-4 text-white shadow-lg shadow-spx/20">
+                <div class="flex justify-between items-center">
+                    <div class="space-y-1.5">
+                        <span class="text-xs font-medium text-white/85 uppercase tracking-wider block">Chọn ngày ghi nhận</span>
+                        <div class="flex items-center space-x-2">
+                            <input type="date" id="input-date" onchange="loadInputValuesForDate()" class="bg-white/20 text-white font-semibold text-sm rounded-xl px-3 py-1.5 border border-white/30 focus:outline-none focus:ring-2 focus:ring-white/50">
+                            <button onclick="resetForm()" class="text-xs bg-black/15 hover:bg-black/25 px-3 py-1.5 rounded-xl transition font-medium">Làm mới</button>
+                        </div>
+                    </div>
+                    <div class="text-right bg-black/15 px-3.5 py-2 rounded-xl backdrop-blur-sm">
+                        <span class="text-[11px] text-white/85 block">Tổng ngày này</span>
+                        <span id="current-day-total" class="text-3xl font-extrabold leading-none">0</span>
+                        <span class="text-[10px] text-white/80 block mt-0.5">đơn hàng</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Danh sách nhập nhóm cân nặng động -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
+                <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+                    <div class="flex items-center space-x-2">
+                        <i data-lucide="layers" class="w-4 h-4 text-spx"></i>
+                        <h2 class="font-bold text-sm text-slate-800">Số đơn theo nhóm cân nặng</h2>
+                    </div>
+                    <button onclick="openAddTierModal()" class="text-xs font-bold text-spx bg-spx-light hover:bg-spx-100 px-2.5 py-1 rounded-lg flex items-center space-x-1 transition">
+                        <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                        <span>Thêm mức</span>
+                    </button>
+                </div>
+
+                <div id="weight-inputs-container" class="divide-y divide-slate-100">
+                    <!-- Render bằng JavaScript -->
+                </div>
+            </div>
+
+            <!-- Nút Lưu ngày -->
+            <button onclick="saveCurrentDay()" class="w-full bg-spx hover:bg-spx-dark active:scale-[0.98] transition text-white font-bold py-3.5 rounded-2xl shadow-lg shadow-spx/25 flex items-center justify-center space-x-2 text-base">
+                <i data-lucide="save" class="w-5 h-5"></i>
+                <span>Lưu Vào Lịch Sử</span>
+            </button>
+        </section>
+
+        <!-- ==================== TAB 3: LỊCH SỬ ==================== -->
+        <section id="tab-history" class="hidden space-y-4">
+            <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-100 flex items-center justify-between gap-3">
+                <div>
+                    <h2 class="font-bold text-sm text-slate-800">Xuất báo cáo năng suất</h2>
+                    <p class="text-xs text-slate-500 mt-0.5">Định dạng gọn gàng để sao chép gửi Zalo</p>
+                </div>
+                <button onclick="openExportModal()" class="bg-spx hover:bg-spx-dark active:scale-95 transition text-white font-bold text-xs px-3.5 py-2.5 rounded-xl flex items-center space-x-1.5 shadow-sm shadow-spx/20 shrink-0">
+                    <i data-lucide="copy" class="w-4 h-4"></i>
+                    <span>Báo cáo Zalo</span>
+                </button>
+            </div>
+
+            <!-- Danh sách chi tiết các ngày đã lưu (mới nhất lên đầu) -->
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
+                <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
+                    <h3 class="font-bold text-sm text-slate-800 flex items-center space-x-1.5">
+                        <i data-lucide="history" class="w-4 h-4 text-spx"></i>
+                        <span>Chi tiết từng ngày</span>
+                    </h3>
+                    <button onclick="restoreSampleData()" class="text-[11px] text-spx font-semibold hover:underline">Khôi phục dữ liệu mẫu</button>
+                </div>
+                <div id="history-list" class="divide-y divide-slate-100">
+                    <!-- Render bằng JavaScript -->
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Modal Thêm mức cân nặng tùy chỉnh -->
+    <div id="add-tier-modal" class="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 hidden flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="bg-white w-full max-w-sm rounded-t-3xl sm:rounded-2xl p-5 shadow-2xl space-y-4">
+            <div class="flex items-center justify-between">
+                <h3 class="font-bold text-base text-slate-800 flex items-center space-x-2">
+                    <i data-lucide="plus-circle" class="w-5 h-5 text-spx"></i>
+                    <span>Thêm mức cân nặng mới</span>
+                </h3>
+                <button onclick="closeAddTierModal()" class="p-1 rounded-full hover:bg-slate-100 text-slate-500">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <div>
+                <label class="text-xs font-semibold text-slate-600 block mb-1.5">Tên mức cân nặng (ví dụ: 20.001 - 30.001)</label>
+                <input type="text" id="new-tier-label" placeholder="Nhập khoảng kg..." class="w-full border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-semibold focus:border-spx focus:ring-2 focus:ring-spx/20 focus:outline-none">
+            </div>
+            <div class="flex space-x-2">
+                <button onclick="addCustomTier()" class="flex-1 bg-spx hover:bg-spx-dark text-white font-bold py-3 rounded-xl text-sm shadow-md shadow-spx/20">Thêm mức</button>
+                <button onclick="closeAddTierModal()" class="px-4 py-3 bg-slate-100 text-slate-700 font-semibold rounded-xl text-sm">Hủy</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Xuất Báo Cáo Zalo -->
+    <div id="export-modal" class="fixed inset-0 bg-black/50 backdrop-blur-xs z-50 hidden flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-2xl p-5 shadow-2xl space-y-4">
+            <div class="flex items-center justify-between">
+                <h3 class="font-bold text-base text-slate-800 flex items-center space-x-2">
+                    <i data-lucide="file-text" class="w-5 h-5 text-spx"></i>
+                    <span>Báo cáo năng suất (Gửi Zalo)</span>
+                </h3>
+                <button onclick="closeExportModal()" class="p-1 rounded-full hover:bg-slate-100 text-slate-500">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+            <textarea id="export-text" readonly rows="13" class="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs font-mono text-slate-700 focus:outline-none leading-relaxed"></textarea>
+            <div class="flex space-x-2">
+                <button onclick="copyExportText()" class="flex-1 bg-spx hover:bg-spx-dark text-white font-bold py-3 rounded-xl flex items-center justify-center space-x-2 text-sm shadow-md shadow-spx/20">
+                    <i data-lucide="copy" class="w-4 h-4"></i>
+                    <span>Sao chép báo cáo</span>
+                </button>
+                <button onclick="closeExportModal()" class="px-4 py-3 bg-slate-100 text-slate-700 font-semibold rounded-xl text-sm">Đóng</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bottom Navigation Bar (3 Tab gọn gàng) -->
+    <nav class="fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 z-40 pb-safe shadow-[0_-4px_12px_rgba(0,0,0,0.04)]">
+        <div class="max-w-lg mx-auto grid grid-cols-3 h-16">
+            <button onclick="switchTab('overview')" id="nav-overview" class="flex flex-col items-center justify-center space-y-1 text-spx transition">
+                <i data-lucide="pie-chart" class="w-5 h-5"></i>
+                <span class="text-[11px] font-bold">Tổng quan</span>
+            </button>
+            <button onclick="switchTab('input')" id="nav-input" class="flex flex-col items-center justify-center space-y-1 text-slate-400 hover:text-slate-600 transition">
+                <i data-lucide="plus-square" class="w-5 h-5"></i>
+                <span class="text-[11px] font-medium">Nhập liệu</span>
+            </button>
+            <button onclick="switchTab('history')" id="nav-history" class="flex flex-col items-center justify-center space-y-1 text-slate-400 hover:text-slate-600 transition">
+                <i data-lucide="list" class="w-5 h-5"></i>
+                <span class="text-[11px] font-medium">Lịch sử</span>
+            </button>
+        </div>
+    </nav>
+
+    <script>
+        // --- CẤU HÌNH CÁC MỨC CÂN NẶNG MẶC ĐỊNH ---
+        const DEFAULT_TIERS = [
+            { id: '0.000 - 2.001', label: '0.000 - 2.001', isHeavy: false },
+            { id: '2.001 - 4.001', label: '2.001 - 4.001', isHeavy: true },
+            { id: '4.001 - 6.001', label: '4.001 - 6.001', isHeavy: true },
+            { id: '6.001 - 8.001', label: '6.001 - 8.001', isHeavy: true },
+            { id: '8.001 - 10.001', label: '8.001 - 10.001', isHeavy: true },
+            { id: '10.001 - 12.001', label: '10.001 - 12.001', isHeavy: true },
+            { id: '12.001 - 15.001', label: '12.001 - 15.001', isHeavy: true },
+            { id: '15.001 - 999999.000', label: '15.001 - 999999.000', isHeavy: true }
+        ];
+
+        // --- BẢNG PHÍ DỊCH VỤ (Đơn vị: nghìn VNĐ) ---
+        // Chỉ số cột: 0: >0-2, 1: >2-4, 2: >4-6, 3: >6-8, 4: >8-10, 5: >10-12, 6: >12-15, 7: >15
+        const TIER_COL_INDEX = {
+            '0.000 - 2.001': 0,
+            '2.001 - 4.001': 1,
+            '4.001 - 6.001': 2,
+            '6.001 - 8.001': 3,
+            '8.001 - 10.001': 4,
+            '10.001 - 12.001': 5,
+            '12.001 - 15.001': 6,
+            '15.001 - 999999.000': 7
+        };
+
+        // Bảng 5: Phí dịch vụ sản lượng ĐƠN GIAO (nghìn VNĐ)
+        const FEE_TABLE_DELIVERED = [
+            { min: 1, max: 15, fees: [25, 60, 60, 60, 70, 90, 110, 120] },
+            { min: 15, max: 30, fees: [50, 110, 120, 120, 150, 180, 220, 240] },
+            { min: 30, max: 60, fees: [75, 170, 170, 180, 220, 270, 330, 350] },
+            { min: 60, max: 100, fees: [100, 220, 230, 240, 290, 360, 440, 470] },
+            { min: 100, max: 150, fees: [125, 280, 290, 300, 360, 450, 550, 590] },
+            { min: 150, max: 200, fees: [175, 390, 400, 420, 510, 630, 770, 820] },
+            { min: 200, max: 300, fees: [275, 610, 630, 660, 800, 990, 1210, 1290] },
+            { min: 300, max: 400, fees: [350, 770, 810, 840, 1020, 1260, 1540, 1650] },
+            { min: 400, max: 500, fees: [525, 1160, 1210, 1260, 1520, 1890, 2310, 2470] },
+            { min: 500, max: 600, fees: [675, 1490, 1550, 1620, 1960, 2430, 2970, 3170] },
+            { min: 600, max: 700, fees: [800, 1760, 1840, 1920, 2320, 2880, 3520, 3760] },
+            { min: 700, max: 800, fees: [950, 2000, 2190, 2280, 2760, 3420, 4180, 4470] },
+            { min: 800, max: 900, fees: [1125, 2125, 2375, 2475, 3150, 4050, 4950, 5300] },
+            { min: 900, max: 1000, fees: [1400, 2525, 2950, 3075, 3925, 5050, 6150, 6575] },
+            { min: 1000, max: 1100, fees: [1800, 3250, 3775, 3950, 5050, 6475, 7925, 8450] },
+            { min: 1100, max: 1200, fees: [2075, 3725, 4350, 4575, 5800, 7475, 9125, 9750] },
+            { min: 1200, max: 1300, fees: [2275, 4100, 4775, 5000, 6375, 8200, 10000, 10700] },
+            { min: 1300, max: 1400, fees: [2475, 4450, 5200, 5450, 6925, 8900, 10900, 11625] },
+            { min: 1400, max: 1500, fees: [2625, 4725, 5525, 5775, 7350, 9450, 11550, 12350] },
+            { min: 1500, max: 1600, fees: [2800, 5050, 5875, 6150, 7850, 10075, 12325, 13150] },
+            { min: 1600, max: 1700, fees: [2900, 5225, 6100, 6375, 8125, 10450, 12750, 13625] },
+            { min: 1700, max: 1800, fees: [3175, 5725, 6675, 6975, 8900, 11425, 13975, 14925] },
+            { min: 1800, max: 1900, fees: [3450, 6200, 7250, 7600, 9650, 12425, 15175, 16225] },
+            { min: 1900, max: 2000, fees: [3750, 6750, 7875, 8250, 10500, 13500, 16500, 17625] },
+            { min: 2000, max: 2100, fees: [4050, 7300, 8500, 8900, 11350, 14575, 17825, 19025] },
+            { min: 2100, max: 2200, fees: [4275, 7700, 8975, 9400, 11975, 15400, 18800, 20100] },
+            { min: 2200, max: 2300, fees: [4425, 7975, 9300, 9725, 12400, 15925, 19475, 20800] },
+            { min: 2300, max: 2400, fees: [4650, 8375, 9775, 10225, 13025, 16750, 20450, 21850] },
+            { min: 2400, max: 2500, fees: [4825, 8675, 10125, 10625, 13500, 17375, 21225, 22675] },
+            { min: 2500, max: 2600, fees: [5075, 9125, 10650, 11175, 14200, 18275, 22325, 23850] },
+            { min: 2600, max: 2700, fees: [5275, 9500, 11075, 11600, 14775, 19000, 23200, 24800] },
+            { min: 2700, max: 2800, fees: [5625, 10125, 11825, 12375, 15750, 20250, 24750, 26450] },
+            { min: 2800, max: 2900, fees: [6000, 10800, 12600, 13200, 16800, 21600, 26400, 28200] },
+            { min: 2900, max: 3000, fees: [6300, 11350, 13225, 13850, 17650, 22675, 27725, 29600] },
+            { min: 3000, max: 3100, fees: [6600, 11875, 13850, 14525, 18475, 23750, 29050, 31025] },
+            { min: 3100, max: 3200, fees: [6875, 12375, 14450, 15125, 19250, 24750, 30250, 32325] },
+            { min: 3200, max: 3300, fees: [7125, 12825, 14975, 15675, 19950, 25650, 31350, 33500] },
+            { min: 3300, max: 3400, fees: [7400, 13325, 15550, 16275, 20725, 26650, 32550, 34775] },
+            { min: 3400, max: 3500, fees: [7725, 13900, 16225, 17000, 21625, 27800, 34000, 36300] },
+            { min: 3500, max: 3600, fees: [8050, 14500, 16900, 17700, 22550, 28975, 35425, 37825] },
+            { min: 3600, max: 3700, fees: [8525, 15350, 17900, 18750, 23875, 30700, 37500, 40075] },
+            { min: 3700, max: 3800, fees: [8850, 15925, 18575, 19475, 24775, 31850, 38950, 41600] },
+            { min: 3800, max: 3900, fees: [9200, 16550, 19325, 20250, 25750, 33125, 40475, 43250] },
+            { min: 3900, max: 4000, fees: [9475, 17050, 19900, 20850, 26525, 34100, 41700, 44525] },
+            { min: 4000, max: 4100, fees: [9625, 17325, 20225, 21175, 26950, 34650, 42350, 45250] },
+            { min: 4100, max: 4200, fees: [9975, 17950, 20950, 21950, 27925, 35900, 43900, 46875] },
+            { min: 4200, max: 4300, fees: [10550, 19000, 22150, 23200, 29550, 37975, 46425, 49575] },
+            { min: 4300, max: 4400, fees: [10850, 19525, 22775, 23875, 30375, 39050, 47750, 50000] },
+            { min: 4400, max: 4500, fees: [11075, 19925, 23250, 24375, 31000, 39875, 48725, 50000] },
+            { min: 4500, max: 4600, fees: [11350, 20425, 23825, 24975, 31775, 40850, 49950, 50000] },
+            { min: 4600, max: 4700, fees: [11475, 20650, 24100, 25250, 32125, 41300, 50000, 50000] },
+            { min: 4700, max: 4800, fees: [11875, 21375, 24950, 26125, 33250, 42750, 50000, 50000] },
+            { min: 4800, max: 4900, fees: [12300, 22150, 25825, 27050, 34450, 44275, 50000, 50000] },
+            { min: 4900, max: 5000, fees: [12625, 22725, 26525, 27775, 35350, 45450, 50000, 50000] },
+            { min: 5000, max: 5100, fees: [12750, 22950, 26775, 28050, 35700, 45900, 50000, 50000] },
+            { min: 5100, max: 5200, fees: [13075, 23525, 27450, 28775, 36600, 47075, 50000, 50000] },
+            { min: 5200, max: 5300, fees: [13275, 23900, 27875, 29200, 37175, 47800, 50000, 50000] },
+            { min: 5300, max: 5400, fees: [13600, 24475, 28550, 29925, 38075, 48950, 50000, 50000] },
+            { min: 5400, max: 5500, fees: [13675, 24625, 28725, 30075, 38300, 49225, 50000, 50000] },
+            { min: 5500, max: 5600, fees: [13975, 25150, 29350, 30750, 39125, 50000, 50000, 50000] },
+            { min: 5600, max: 5700, fees: [14200, 25550, 29825, 31250, 39750, 50000, 50000, 50000] },
+            { min: 5700, max: 5800, fees: [14525, 26150, 30500, 31950, 40675, 50000, 50000, 50000] },
+            { min: 5800, max: 5900, fees: [14675, 26425, 30825, 32275, 41100, 50000, 50000, 50000] },
+            { min: 5900, max: 6000, fees: [15000, 27000, 31500, 33000, 42000, 50000, 50000, 50000] },
+            { min: 6000, max: 6100, fees: [15150, 27275, 31825, 33325, 42425, 50000, 50000, 50000] },
+            { min: 6100, max: 6200, fees: [15475, 27850, 32500, 34050, 43325, 50000, 50000, 50000] },
+            { min: 6200, max: 6300, fees: [15650, 28175, 32875, 34425, 43825, 50000, 50000, 50000] },
+            { min: 6300, max: 6400, fees: [15975, 28750, 33550, 35150, 44725, 50000, 50000, 50000] },
+            { min: 6400, max: 6500, fees: [16200, 29150, 34025, 35650, 45350, 50000, 50000, 50000] },
+            { min: 6500, max: 6600, fees: [16525, 29750, 34700, 36350, 46275, 50000, 50000, 50000] },
+            { min: 6600, max: 6700, fees: [16650, 29975, 34975, 36625, 46625, 50000, 50000, 50000] },
+            { min: 6700, max: 6800, fees: [16950, 30500, 35600, 37300, 47450, 50000, 50000, 50000] },
+            { min: 6800, max: 6900, fees: [17100, 30775, 35900, 37625, 47875, 50000, 50000, 50000] },
+            { min: 6900, max: 7000, fees: [17375, 31275, 36500, 38225, 48650, 50000, 50000, 50000] },
+            { min: 7000, max: 7200, fees: [17650, 31775, 37075, 38825, 49425, 50000, 50000, 50000] },
+            { min: 7200, max: 7400, fees: [18125, 32625, 38075, 39875, 50000, 50000, 50000, 50000] },
+            { min: 7400, max: 7600, fees: [18550, 33400, 38950, 40800, 50000, 50000, 50000, 50000] },
+            { min: 7600, max: 7800, fees: [19050, 34300, 40000, 41900, 50000, 50000, 50000, 50000] },
+            { min: 7800, max: 8000, fees: [19425, 34975, 40800, 42725, 50000, 50000, 50000, 50000] },
+            { min: 8000, max: 8200, fees: [20025, 36050, 42050, 44050, 50000, 50000, 50000, 50000] },
+            { min: 8200, max: 8400, fees: [20425, 36775, 42900, 44925, 50000, 50000, 50000, 50000] },
+            { min: 8400, max: 8700, fees: [21475, 38650, 45100, 47250, 50000, 50000, 50000, 50000] },
+            { min: 8700, max: 9000, fees: [21925, 39475, 46050, 48225, 50000, 50000, 50000, 50000] },
+            { min: 9000, max: 9300, fees: [22900, 41225, 48100, 50000, 50000, 50000, 50000, 50000] },
+            { min: 9300, max: 9600, fees: [23375, 42075, 49100, 50000, 50000, 50000, 50000, 50000] },
+            { min: 9600, max: 9900, fees: [23925, 43075, 50000, 50000, 50000, 50000, 50000, 50000] },
+            { min: 9900, max: 10200, fees: [24875, 44775, 50000, 50000, 50000, 50000, 50000, 50000] },
+            { min: 10200, max: 10500, fees: [25400, 45725, 50000, 50000, 50000, 50000, 50000, 50000] },
+            { min: 10500, max: 10800, fees: [26325, 47375, 50000, 50000, 50000, 50000, 50000, 50000] },
+            { min: 10800, max: 11100, fees: [27400, 49325, 50000, 50000, 50000, 50000, 50000, 50000] },
+            { min: 11100, max: 11400, fees: [28125, 50000, 50000, 50000, 50000, 50000, 50000, 50000] },
+            { min: 11400, max: 11700, fees: [28850, 50000, 50000, 50000, 50000, 50000, 50000, 50000] },
+            { min: 11700, max: 12000, fees: [29575, 50000, 50000, 50000, 50000, 50000, 50000, 50000] },
+            { min: 12000, max: Infinity, fees: [30300, 50000, 50000, 50000, 50000, 50000, 50000, 50000] }
+        ];
+
+        // Bảng 4 & Bảng 6: Phí dịch vụ sản lượng ĐƠN LẤY và ĐƠN HOÀN (giống hệt nhau, đơn vị: nghìn VNĐ)
+        const FEE_TABLE_PICKED_RETURNED = [
+            { min: 1, max: 15, fees: [15, 30, 30, 40, 40, 50, 70, 70] },
+            { min: 15, max: 30, fees: [25, 60, 60, 60, 70, 90, 110, 120] },
+            { min: 30, max: 90, fees: [30, 70, 70, 70, 90, 110, 130, 140] },
+            { min: 90, max: 150, fees: [50, 100, 100, 100, 150, 175, 225, 225] },
+            { min: 150, max: 300, fees: [90, 150, 200, 200, 250, 325, 400, 425] },
+            { min: 300, max: 450, fees: [140, 250, 300, 300, 400, 500, 625, 650] },
+            { min: 450, max: 600, fees: [175, 325, 375, 375, 500, 625, 775, 825] },
+            { min: 600, max: 750, fees: [225, 400, 475, 500, 625, 800, 1000, 1050] },
+            { min: 750, max: 900, fees: [275, 500, 575, 600, 775, 1000, 1200, 1300] },
+            { min: 900, max: 1200, fees: [325, 575, 675, 725, 900, 1175, 1425, 1525] },
+            { min: 1200, max: 1500, fees: [425, 775, 900, 925, 1200, 1525, 1875, 2000] },
+            { min: 1500, max: 1800, fees: [500, 900, 1050, 1100, 1400, 1800, 2200, 2350] },
+            { min: 1800, max: 2100, fees: [525, 950, 1100, 1150, 1475, 1900, 2300, 2475] },
+            { min: 2100, max: 2400, fees: [600, 1075, 1250, 1325, 1675, 2150, 2650, 2825] },
+            { min: 2400, max: 2700, fees: [675, 1225, 1425, 1475, 1900, 2425, 2975, 3175] },
+            { min: 2700, max: 3000, fees: [750, 1350, 1575, 1650, 2100, 2700, 3300, 3525] },
+            { min: 3000, max: 3600, fees: [850, 1525, 1775, 1875, 2375, 3050, 3750, 4000] },
+            { min: 3600, max: 4200, fees: [1050, 1900, 2200, 2300, 2950, 3775, 4625, 4925] },
+            { min: 4200, max: 4800, fees: [1300, 2350, 2725, 2850, 3650, 4675, 5725, 6100] },
+            { min: 4800, max: 5400, fees: [1575, 2825, 3300, 3475, 4400, 5675, 6925, 7400] },
+            { min: 5400, max: 6000, fees: [1850, 3325, 3875, 4075, 5175, 6650, 8150, 8700] },
+            { min: 6000, max: 6600, fees: [2025, 3650, 4250, 4450, 5675, 7300, 8900, 9525] },
+            { min: 6600, max: 8100, fees: [2350, 4225, 4925, 5175, 6575, 8450, 10350, 11050] },
+            { min: 8100, max: 9600, fees: [2775, 5000, 5825, 6100, 7775, 10000, 12200, 13050] },
+            { min: 9600, max: 11100, fees: [3350, 6025, 7025, 7375, 9375, 12050, 14750, 15750] },
+            { min: 11100, max: 12600, fees: [3900, 7025, 8200, 8575, 10925, 14050, 17150, 18325] },
+            { min: 12600, max: 14100, fees: [4375, 7875, 9200, 9625, 12250, 15750, 19250, 20575] },
+            { min: 14100, max: 15600, fees: [4950, 8900, 10400, 10900, 13850, 17825, 21775, 23275] },
+            { min: 15600, max: 17100, fees: [5550, 10000, 11650, 12200, 15550, 19975, 24425, 26075] },
+            { min: 17100, max: 18600, fees: [6225, 11200, 13075, 13700, 17425, 22400, 27400, 29250] },
+            { min: 18600, max: 21000, fees: [7200, 12950, 15125, 15850, 20150, 25925, 31675, 33850] },
+            { min: 21000, max: 23400, fees: [8325, 14975, 17475, 18325, 23300, 29975, 36625, 39125] },
+            { min: 23400, max: 25800, fees: [9450, 17000, 19850, 20800, 26450, 34025, 41575, 44425] },
+            { min: 25800, max: 28200, fees: [10975, 19750, 23050, 24150, 30725, 39500, 48300, 51575] },
+            { min: 28200, max: 30600, fees: [12250, 22050, 25725, 26950, 34300, 44100, 53900, 57575] },
+            { min: 30600, max: 33000, fees: [13200, 23750, 27725, 29050, 36950, 47525, 58075, 62050] },
+            { min: 33000, max: 35400, fees: [14150, 25475, 29725, 31125, 39625, 50950, 62250, 66500] },
+            { min: 35400, max: 39400, fees: [15450, 27800, 32450, 34000, 43250, 55625, 67975, 72625] },
+            { min: 39400, max: 43400, fees: [17050, 30700, 35800, 37500, 47750, 61375, 75025, 80125] },
+            { min: 43400, max: 47400, fees: [18650, 33575, 39175, 41025, 52225, 67150, 82050, 87650] },
+            { min: 47400, max: 51400, fees: [20250, 36450, 42525, 44550, 56700, 72900, 89100, 95175] },
+            { min: 51400, max: 57400, fees: [22450, 40400, 47150, 49400, 62850, 80825, 98775, 100000] },
+            { min: 57400, max: 63400, fees: [24850, 44725, 52175, 54675, 69575, 89450, 100000, 100000] },
+            { min: 63400, max: 69400, fees: [27250, 49050, 57225, 59950, 76300, 98100, 100000, 100000] },
+            { min: 69400, max: 75400, fees: [29650, 53375, 62275, 65225, 83025, 100000, 100000, 100000] },
+            { min: 75400, max: Infinity, fees: [33500, 60300, 70350, 73700, 93800, 100000, 100000, 100000] }
+        ];
+
+        function calculateFee(count, tierId, type) {
+            if (!count || count <= 0) return 0;
+            const col = TIER_COL_INDEX[tierId];
+            if (col === undefined) return 0;
+            const table = type === 'delivered' ? FEE_TABLE_DELIVERED : FEE_TABLE_PICKED_RETURNED;
+            const row = table.find(r => count >= r.min && count < r.max);
+            return row ? row.fees[col] * 1000 : 0; // Đổi từ nghìn VNĐ sang VNĐ
+        }
+
+        function formatVND(amount) {
+            return Math.round(amount).toLocaleString('vi-VN') + ' đ';
+        }
+        const BASE_SALARY_PER_DAY = 159200; // Lương cơ bản: 159,2 nghìn VNĐ / ngày
+        // --- 23 NGÀY DỮ LIỆU MẶC ĐỊNH (THÁNG 12/2026) - BAO GỒM GIAO, LẤY, TRẢ ---
+        const SAMPLE_HISTORY = [
+            { date: '2026-12-01', displayDate: '01/12', counts: { '0.000 - 2.001': 65, '2.001 - 4.001': 5, '4.001 - 6.001': 2, '6.001 - 8.001': 1, '8.001 - 10.001': 1 }, picked: { '0.000 - 2.001': 6, '2.001 - 4.001': 1 } },
+            { date: '2026-12-03', displayDate: '03/12', counts: { '0.000 - 2.001': 144, '2.001 - 4.001': 4, '4.001 - 6.001': 4, '6.001 - 8.001': 4, '8.001 - 10.001': 2, '12.001 - 15.001': 2 }, picked: { '0.000 - 2.001': 17, '2.001 - 4.001': 2 } },
+            { date: '2026-12-04', displayDate: '04/12', counts: { '0.000 - 2.001': 168, '2.001 - 4.001': 6, '4.001 - 6.001': 6, '8.001 - 10.001': 2, '12.001 - 15.001': 1 }, picked: { '0.000 - 2.001': 36, '2.001 - 4.001': 3, '4.001 - 6.001': 1 } },
+            { date: '2026-12-05', displayDate: '05/12', counts: { '0.000 - 2.001': 111, '2.001 - 4.001': 11, '4.001 - 6.001': 2, '6.001 - 8.001': 1, '8.001 - 10.001': 1 }, picked: { '0.000 - 2.001': 11, '4.001 - 6.001': 1 } },
+            { date: '2026-12-06', displayDate: '06/12', counts: { '0.000 - 2.001': 104, '2.001 - 4.001': 6, '4.001 - 6.001': 3, '6.001 - 8.001': 1, '8.001 - 10.001': 2 }, picked: { '0.000 - 2.001': 13, '2.001 - 4.001': 1, '4.001 - 6.001': 2 } },
+            { date: '2026-12-09', displayDate: '09/12', counts: { '0.000 - 2.001': 154, '2.001 - 4.001': 9, '4.001 - 6.001': 4, '10.001 - 12.001': 1 }, picked: { '0.000 - 2.001': 10, '10.001 - 12.001': 1 } },
+            { date: '2026-12-10', displayDate: '10/12', counts: { '0.000 - 2.001': 131, '2.001 - 4.001': 6, '4.001 - 6.001': 1, '6.001 - 8.001': 1 }, picked: { '0.000 - 2.001': 10 } },
+            { date: '2026-12-11', displayDate: '11/12', counts: { '0.000 - 2.001': 134, '2.001 - 4.001': 9, '4.001 - 6.001': 1, '6.001 - 8.001': 2, '8.001 - 10.001': 5, '15.001 - 999999.000': 1 }, picked: { '0.000 - 2.001': 7, '2.001 - 4.001': 1 }, returned: { '0.000 - 2.001': 1 } },
+            { date: '2026-12-13', displayDate: '13/12', counts: { '0.000 - 2.001': 150, '2.001 - 4.001': 9, '4.001 - 6.001': 5, '6.001 - 8.001': 2, '10.001 - 12.001': 1 }, picked: { '0.000 - 2.001': 41, '8.001 - 10.001': 1 } },
+            { date: '2026-12-14', displayDate: '14/12', counts: { '0.000 - 2.001': 259, '2.001 - 4.001': 17, '4.001 - 6.001': 4, '6.001 - 8.001': 3, '8.001 - 10.001': 1 }, picked: { '0.000 - 2.001': 17, '2.001 - 4.001': 1 } },
+            { date: '2026-12-15', displayDate: '15/12', counts: { '0.000 - 2.001': 155, '2.001 - 4.001': 9, '4.001 - 6.001': 4, '6.001 - 8.001': 3 }, picked: { '0.000 - 2.001': 14, '10.001 - 12.001': 1 }, returned: { '0.000 - 2.001': 1 } },
+            { date: '2026-12-16', displayDate: '16/12', counts: { '0.000 - 2.001': 207, '2.001 - 4.001': 11, '4.001 - 6.001': 15, '6.001 - 8.001': 3, '8.001 - 10.001': 1, '10.001 - 12.001': 1 }, picked: { '0.000 - 2.001': 24, '2.001 - 4.001': 1, '4.001 - 6.001': 1 } },
+            { date: '2026-12-17', displayDate: '17/12', counts: { '0.000 - 2.001': 150, '2.001 - 4.001': 6, '4.001 - 6.001': 2, '6.001 - 8.001': 1, '8.001 - 10.001': 4 }, picked: { '0.000 - 2.001': 17, '2.001 - 4.001': 3 } },
+            { date: '2026-12-19', displayDate: '19/12', counts: { '0.000 - 2.001': 149, '2.001 - 4.001': 12, '4.001 - 6.001': 6, '6.001 - 8.001': 1, '8.001 - 10.001': 4 }, picked: { '0.000 - 2.001': 51, '2.001 - 4.001': 1, '4.001 - 6.001': 2, '6.001 - 8.001': 2 } },
+            { date: '2026-12-20', displayDate: '20/12', counts: { '0.000 - 2.001': 168, '2.001 - 4.001': 7, '4.001 - 6.001': 2, '6.001 - 8.001': 2, '8.001 - 10.001': 2 }, picked: { '0.000 - 2.001': 10 } },
+            { date: '2026-12-21', displayDate: '21/12', counts: { '0.000 - 2.001': 154, '2.001 - 4.001': 7, '4.001 - 6.001': 1, '6.001 - 8.001': 1, '8.001 - 10.001': 2, '15.001 - 999999.000': 1 }, picked: { '0.000 - 2.001': 13, '2.001 - 4.001': 1, '12.001 - 15.001': 3 } },
+            { date: '2026-12-22', displayDate: '22/12', counts: { '0.000 - 2.001': 101, '2.001 - 4.001': 7, '4.001 - 6.001': 1, '6.001 - 8.001': 2, '8.001 - 10.001': 2 }, picked: { '0.000 - 2.001': 9, '4.001 - 6.001': 10 }, returned: { '4.001 - 6.001': 1 } },
+            { date: '2026-12-23', displayDate: '23/12', counts: { '0.000 - 2.001': 193, '2.001 - 4.001': 9, '4.001 - 6.001': 2, '6.001 - 8.001': 3 }, picked: { '0.000 - 2.001': 8, '4.001 - 6.001': 11 } },
+            { date: '2026-12-24', displayDate: '24/12', counts: { '0.000 - 2.001': 213, '2.001 - 4.001': 7, '4.001 - 6.001': 2, '6.001 - 8.001': 2, '8.001 - 10.001': 3 }, picked: { '0.000 - 2.001': 14, '2.001 - 4.001': 2 } },
+            { date: '2026-12-25', displayDate: '25/12', counts: { '0.000 - 2.001': 108, '2.001 - 4.001': 6, '4.001 - 6.001': 4, '8.001 - 10.001': 3 }, picked: { '0.000 - 2.001': 15, '2.001 - 4.001': 2, '4.001 - 6.001': 2 } },
+            { date: '2026-12-26', displayDate: '26/12', counts: { '0.000 - 2.001': 99, '2.001 - 4.001': 10, '4.001 - 6.001': 4, '6.001 - 8.001': 1, '8.001 - 10.001': 4 }, picked: { '0.000 - 2.001': 10 } },
+            { date: '2026-12-27', displayDate: '27/12', counts: { '0.000 - 2.001': 121, '2.001 - 4.001': 14, '4.001 - 6.001': 2, '8.001 - 10.001': 3, '10.001 - 12.001': 1 }, picked: { '0.000 - 2.001': 13 } },
+            { date: '2026-12-28', displayDate: '28/12', counts: { '0.000 - 2.001': 120, '2.001 - 4.001': 13, '4.001 - 6.001': 3, '6.001 - 8.001': 2 }, picked: { '0.000 - 2.001': 66, '2.001 - 4.001': 2, '4.001 - 6.001': 1, '6.001 - 8.001': 1 } }
+        ];
+
+        // Dùng key version mới để tự động nạp đủ dữ liệu lấy & trả
+        const STORAGE_KEYS = {
+            TIERS: 'spx_nang_suat_tiers_v6_full',
+            HISTORY: 'spx_nang_suat_v6_full',
+            RANK: 'spx_nang_suat_rank_v1',
+            DISTANCE: 'spx_nang_suat_distance_v1'
+        };
+
+        const RANK_OPTIONS = [
+            { value: 0, label: 'Chưa đạt thưởng' },
+            { value: 10, label: 'Đồng' },
+            { value: 15, label: 'Bạc' },
+            { value: 20, label: 'Vàng' },
+            { value: 22, label: 'Bạch Kim' },
+            { value: 26, label: 'Kim Cương' }
+        ];
+
+        const CHART_COLORS = [
+            '#EE4D2D', '#FF8A5B', '#F59E0B', '#10B981',
+            '#3B82F6', '#6366F1', '#8B5CF6', '#EC4899',
+            '#14B8A6', '#64748B'
+        ];
+
+        let weightTiers = loadTiers();
+        let historyData = loadHistory();
+        let currentRankPct = loadRank();
+        let currentDistanceFee = loadDistance();
+        let currentOrderType = 'delivered'; // 'delivered' | 'picked' | 'returned'
+        let currentInputType = 'delivered';
+        let dailyBarChart = null;
+        let weightPieChart = null;
+
+        // --- CÁC HÀM TIỆN ÍCH & LƯU TRỮ ---
+        function safeId(str) {
+            return String(str).replace(/[^a-zA-Z0-9]/g, '_');
+        }
+
+        function loadTiers() {
+            try {
+                const saved = localStorage.getItem(STORAGE_KEYS.TIERS);
+                if (saved) return JSON.parse(saved);
+            } catch (e) {}
+            return JSON.parse(JSON.stringify(DEFAULT_TIERS));
+        }
+
+        function loadHistory() {
+            try {
+                const saved = localStorage.getItem(STORAGE_KEYS.HISTORY);
+                if (saved) return JSON.parse(saved);
+            } catch (e) {}
+            return JSON.parse(JSON.stringify(SAMPLE_HISTORY));
+        }
+
+        function loadRank() {
+            try {
+                const saved = localStorage.getItem(STORAGE_KEYS.RANK);
+                if (saved !== null) return parseFloat(saved) || 0;
+            } catch (e) {}
+            return 0;
+        }
+
+        function onRankChange() {
+            const val = parseFloat(document.getElementById('rank-select').value);
+            currentRankPct = isNaN(val) ? 0 : val;
+            localStorage.setItem(STORAGE_KEYS.RANK, String(currentRankPct));
+            renderOverview();
+        }
+
+        function getCountsByType(dayObj, type) {
+            if (!dayObj) return {};
+            if (type === 'picked') return dayObj.picked || {};
+            if (type === 'returned') return dayObj.returned || {};
+            return dayObj.counts || {};
+        }
+
+        function getDayTotalOrders(dayObj, type = 'delivered') {
+            const map = getCountsByType(dayObj, type);
+            return Object.keys(map).reduce((sum, key) => sum + (parseInt(map[key]) || 0), 0);
+        }
+
+        function showToast(msg, isSuccess = true) {
+            const toast = document.getElementById('toast');
+            const toastMsg = document.getElementById('toast-message');
+            const toastIcon = document.getElementById('toast-icon');
+            toastMsg.textContent = msg;
+            toastIcon.setAttribute('data-lucide', isSuccess ? 'check-circle' : 'alert-circle');
+            toastIcon.className = isSuccess ? 'w-5 h-5 text-emerald-400 shrink-0' : 'w-5 h-5 text-amber-400 shrink-0';
+            lucide.createIcons();
+            toast.classList.remove('hidden');
+            setTimeout(() => toast.classList.add('hidden'), 2400);
+        }
+
+        function switchTab(tabName) {
+            ['overview', 'input', 'history'].forEach(t => {
+                const tabEl = document.getElementById(`tab-${t}`);
+                if (tabEl) tabEl.classList.toggle('hidden', t !== tabName);
+                const nav = document.getElementById(`nav-${t}`);
+                if (!nav) return;
+                if (t === tabName) {
+                    nav.classList.add('text-spx');
+                    nav.classList.remove('text-slate-400');
+                    nav.querySelector('span').classList.add('font-bold');
+                } else {
+                    nav.classList.remove('text-spx');
+                    nav.classList.add('text-slate-400');
+                    nav.querySelector('span').classList.remove('font-bold');
+                }
+            });
+            if (tabName === 'overview') renderOverview();
+            if (tabName === 'history') renderHistory();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function setOrderType(type) {
+            currentOrderType = type;
+            ['delivered', 'picked', 'returned'].forEach(t => {
+                const btn = document.getElementById(`type-${t}`);
+                if (!btn) return;
+                if (t === type) {
+                    btn.className = 'py-2 rounded-xl text-xs font-bold bg-spx text-white shadow-sm transition';
+                } else {
+                    btn.className = 'py-2 rounded-xl text-xs font-semibold text-slate-500 hover:bg-slate-50 transition';
+                }
+            });
+            renderOverview();
+        }
+
+        // --- KHỞI TẠO ---
+        window.onload = function () {
+            lucide.createIcons();
+            const today = new Date();
+            document.getElementById('input-date').value = today.toISOString().split('T')[0];
+            document.getElementById('rank-select').value = String(currentRankPct);
+            document.getElementById('distance-input').value = currentDistanceFee > 0 ? currentDistanceFee : '';
+
+            renderWeightInputs();
+            calculateCurrentInputTotal();
+            renderOverview();
+            renderHistory();
+        };
+
+        function loadDistance() {
+            try {
+                const saved = localStorage.getItem(STORAGE_KEYS.DISTANCE);
+                if (saved !== null) return Math.max(0, parseFloat(saved) || 0);
+            } catch (e) {}
+            return 0;
+        }
+
+        function onDistanceChange() {
+            const val = parseFloat(document.getElementById('distance-input').value);
+            currentDistanceFee = isNaN(val) || val < 0 ? 0 : val;
+            localStorage.setItem(STORAGE_KEYS.DISTANCE, String(currentDistanceFee));
+            renderOverview();
+        }
+
+        function setInputOrderType(type) {
+            currentInputType = type;
+            ['delivered', 'picked', 'returned'].forEach(t => {
+                const btn = document.getElementById(`input-type-${t}`);
+                if (t === type) {
+                    btn.className = 'py-2 rounded-xl text-xs font-bold bg-spx text-white shadow-sm transition';
+                } else {
+                    btn.className = 'py-2 rounded-xl text-xs font-semibold text-slate-500 hover:bg-slate-50 transition';
+                }
+            });
+            loadInputValuesForDate();
+        }
+
+        function loadInputValuesForDate() {
+            const dateVal = document.getElementById('input-date').value;
+            const day = historyData.find(x => x.date === dateVal);
+            const map = day ? getCountsByType(day, currentInputType) : {};
+            weightTiers.forEach(t => {
+                const el = document.getElementById(`input-${safeId(t.id)}`);
+                if (el) el.value = map[t.id] || 0;
+            });
+            calculateCurrentInputTotal();
+        }
+
+        // --- TAB 1: TỔNG QUAN & BIỂU ĐỒ ---
+        function renderOverview() {
+            const typeMeta = {
+                delivered: { label: 'Tổng đơn giao', sub: 'Đơn hàng đã giao' },
+                picked: { label: 'Tổng đơn lấy', sub: 'Đơn hàng đã lấy' },
+                returned: { label: 'Tổng đơn trả', sub: 'Đơn hàng đã trả' }
+            }[currentOrderType];
+
+            document.getElementById('stat-total-label').textContent = typeMeta.label;
+            document.getElementById('stat-total-sub').textContent = typeMeta.sub;
+
+            const activeDays = historyData.filter(d => getDayTotalOrders(d, currentOrderType) > 0);
+            const totalDays = activeDays.length;
+            let totalOrders = 0;
+            let heavyOrders = 0;
+            let peakDay = '--/--';
+            let peakOrders = 0;
+
+            const tierTotals = {};
+            weightTiers.forEach(t => tierTotals[t.id] = 0);
+
+            activeDays.forEach(day => {
+                const counts = getCountsByType(day, currentOrderType);
+                const dayTotal = getDayTotalOrders(day, currentOrderType);
+                totalOrders += dayTotal;
+                if (dayTotal > peakOrders) {
+                    peakOrders = dayTotal;
+                    peakDay = day.displayDate;
+                }
+                Object.keys(counts).forEach(tierId => {
+                    const count = parseInt(counts[tierId]) || 0;
+                    tierTotals[tierId] = (tierTotals[tierId] || 0) + count;
+                    if (tierId !== '0.000 - 2.001') heavyOrders += count;
+                });
+            });
+
+            const avgOrders = totalDays > 0 ? Math.round(totalOrders / totalDays) : 0;
+
+            document.getElementById('stat-total-orders').textContent = totalOrders.toLocaleString('vi-VN');
+            document.getElementById('stat-total-days').textContent = totalDays;
+            document.getElementById('stat-avg-orders').textContent = avgOrders;
+            document.getElementById('stat-peak-day').textContent = totalDays > 0 ? `Ngày ${peakDay}` : '--/--';
+            document.getElementById('stat-peak-orders').textContent = `${peakOrders} đơn hàng`;
+            document.getElementById('heavy-count-badge').textContent = `${heavyOrders} đơn >2kg`;
+
+            // Tính tổng thu nhập ước tính theo cả 3 loại đơn (Bảng 4, 5, 6)
+            const calcTypeTotal = (type) => {
+                const map = {};
+                historyData.forEach(day => {
+                    const c = getCountsByType(day, type);
+                    Object.keys(c).forEach(k => map[k] = (map[k] || 0) + (parseInt(c[k]) || 0));
+                });
+                return Object.keys(map).reduce((sum, k) => sum + calculateFee(map[k], k, type), 0);
+            };
+            const incDelivered = calcTypeTotal('delivered');
+            const incPicked = calcTypeTotal('picked');
+            const incReturned = calcTypeTotal('returned');
+            const incOrderSubtotal = incDelivered + incPicked + incReturned;
+            const incRank = incOrderSubtotal * (currentRankPct / 100);
+            const incBase = historyData.length * BASE_SALARY_PER_DAY;
+            const incTotal = incOrderSubtotal + incRank + currentDistanceFee + incBase;
+
+            document.getElementById('stat-total-income').textContent = formatVND(incTotal);
+            document.getElementById('income-delivered-mini').textContent = formatVND(incDelivered);
+            document.getElementById('income-picked-mini').textContent = formatVND(incPicked);
+            document.getElementById('income-returned-mini').textContent = formatVND(incReturned);
+            document.getElementById('income-rank-mini').textContent = `${formatVND(incRank)} (${currentRankPct}%)`;
+            document.getElementById('income-distance-mini').textContent = formatVND(currentDistanceFee);
+            document.getElementById('income-base-mini').textContent = formatVND(incBase);
+
+            renderDailyBarChart();
+            renderWeightPieChart(tierTotals, totalOrders);
+        }
+
+        function renderDailyBarChart() {
+            const ctx = document.getElementById('dailyBarChart').getContext('2d');
+            if (dailyBarChart) dailyBarChart.destroy();
+
+            const sorted = [...historyData]
+                .filter(d => getDayTotalOrders(d, currentOrderType) > 0)
+                .sort((a, b) => a.date.localeCompare(b.date));
+            const labels = sorted.map(d => d.displayDate);
+            const data = sorted.map(d => getDayTotalOrders(d, currentOrderType));
+
+            const barColor = currentOrderType === 'picked' ? '#3B82F6' : (currentOrderType === 'returned' ? '#F59E0B' : '#EE4D2D');
+
+            dailyBarChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Số đơn',
+                        data: data,
+                        backgroundColor: barColor,
+                        borderRadius: 6,
+                        barPercentage: 0.65,
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                label: (context) => ` ${context.raw} đơn hàng`
+                            }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            grid: { color: '#F1F5F9' },
+                            ticks: { font: { size: 11, family: 'Inter' } }
+                        },
+                        x: {
+                            grid: { display: false },
+                            ticks: {
+                                font: { size: 10, weight: '600', family: 'Inter' },
+                                maxRotation: 45,
+                                minRotation: 0
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function renderWeightPieChart(tierTotals, totalOrders) {
+            const ctx = document.getElementById('weightPieChart').getContext('2d');
+            if (weightPieChart) weightPieChart.destroy();
+
+            const activeTiers = weightTiers.filter(t => (tierTotals[t.id] || 0) > 0);
+            const labels = activeTiers.map(t => t.label);
+            const data = activeTiers.map(t => tierTotals[t.id]);
+            const colors = activeTiers.map((_, idx) => CHART_COLORS[idx % CHART_COLORS.length]);
+
+            weightPieChart = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        data: data,
+                        backgroundColor: colors,
+                        borderWidth: 2,
+                        borderColor: '#FFFFFF'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    cutout: '58%',
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                label: (ctx) => {
+                                    const val = ctx.raw;
+                                    const pct = totalOrders > 0 ? ((val / totalOrders) * 100).toFixed(2) : 0;
+                                    return ` ${ctx.label} kg: ${val} đơn (${pct}%)`;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+
+            // Bảng chi tiết số lượng + % từng mức cân nặng + thành tiền
+            const tbody = document.getElementById('weight-summary-table');
+            if (activeTiers.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="4" class="text-center text-slate-400 py-4">Chưa có dữ liệu đơn hàng</td></tr>`;
+            } else {
+                tbody.innerHTML = activeTiers.map((t, idx) => {
+                    const count = tierTotals[t.id];
+                    const pct = totalOrders > 0 ? ((count / totalOrders) * 100).toFixed(2) : '0.00';
+                    const fee = calculateFee(count, t.id, currentOrderType);
+                    const color = CHART_COLORS[idx % CHART_COLORS.length];
+                    return `
+                        <tr class="hover:bg-slate-50/70">
+                            <td class="py-2 pr-2 flex items-center space-x-2">
+                                <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color: ${color}"></span>
+                                <span class="font-semibold text-slate-700">${t.label}</span>
+                            </td>
+                            <td class="py-2 text-right font-bold text-slate-800">${count.toLocaleString('vi-VN')}</td>
+                            <td class="py-2 text-right font-medium text-slate-500">${pct}%</td>
+                            <td class="py-2 text-right font-bold text-emerald-600">${formatVND(fee)}</td>
+                        </tr>
+                    `;
+                }).join('');
+            }
+        }
+
+        // --- TAB 2: NHẬP LIỆU ---
+        function renderWeightInputs() {
+            const container = document.getElementById('weight-inputs-container');
+            container.innerHTML = weightTiers.map(tier => {
+                const sid = safeId(tier.id);
+                return `
+                    <div class="px-4 py-3 flex items-center justify-between hover:bg-slate-50/80 transition">
+                        <div class="flex-1 pr-2 min-w-0">
+                            <div class="text-sm font-bold text-slate-800 flex items-center space-x-1.5 flex-wrap">
+                                <span class="truncate">${tier.label} kg</span>
+                                ${tier.isHeavy ? '<span class="text-[10px] font-semibold bg-amber-50 text-amber-600 px-1.5 py-0.5 rounded">Nặng</span>' : ''}
+                            </div>
+                        </div>
+                        <div class="flex items-center space-x-2 shrink-0">
+                            <button onclick="adjustWeight('${sid}', -1)" class="w-9 h-9 rounded-xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-600 active:bg-slate-200 font-bold text-lg">−</button>
+                            <input type="number" id="input-${sid}" value="0" min="0" oninput="calculateCurrentInputTotal()" class="w-14 h-9 text-center font-extrabold text-base border border-slate-200 rounded-xl focus:border-spx focus:ring-2 focus:ring-spx/20 focus:outline-none">
+                            <button onclick="adjustWeight('${sid}', 1)" class="w-9 h-9 rounded-xl bg-spx-light border border-spx/30 flex items-center justify-center text-spx active:bg-spx/20 font-bold text-lg">+</button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function adjustWeight(sid, delta) {
+            const input = document.getElementById(`input-${sid}`);
+            if (!input) return;
+            const nextVal = Math.max(0, (parseInt(input.value) || 0) + delta);
+            input.value = nextVal;
+            calculateCurrentInputTotal();
+        }
+
+        function calculateCurrentInputTotal() {
+            let total = 0;
+            weightTiers.forEach(t => {
+                const input = document.getElementById(`input-${safeId(t.id)}`);
+                if (input) total += parseInt(input.value) || 0;
+            });
+            document.getElementById('current-day-total').textContent = total;
+        }
+
+        function resetForm() {
+            weightTiers.forEach(t => {
+                const input = document.getElementById(`input-${safeId(t.id)}`);
+                if (input) input.value = 0;
+            });
+            calculateCurrentInputTotal();
+            showToast('Đã làm mới số liệu nhập');
+        }
+
+        function saveCurrentDay() {
+            const dateVal = document.getElementById('input-date').value;
+            if (!dateVal) {
+                showToast('Vui lòng chọn ngày!', false);
+                return;
+            }
+            const [y, m, d] = dateVal.split('-');
+            const displayDate = `${d}/${m}`;
+
+            const map = {};
+            let total = 0;
+            weightTiers.forEach(t => {
+                const input = document.getElementById(`input-${safeId(t.id)}`);
+                const c = input ? (parseInt(input.value) || 0) : 0;
+                if (c > 0) map[t.id] = c;
+                total += c;
+            });
+
+            if (total === 0) {
+                showToast('Chưa có số lượng đơn nào để lưu!', false);
+                return;
+            }
+
+            const existingIdx = historyData.findIndex(item => item.date === dateVal);
+            let record = existingIdx >= 0 ? { ...historyData[existingIdx] } : { date: dateVal, displayDate, counts: {} };
+            if (currentInputType === 'picked') record.picked = map;
+            else if (currentInputType === 'returned') record.returned = map;
+            else record.counts = map;
+
+            if (existingIdx >= 0) {
+                historyData[existingIdx] = record;
+                showToast(`Đã cập nhật ngày ${displayDate} (${total} đơn)`);
+            } else {
+                historyData.push(record);
+                historyData.sort((a, b) => a.date.localeCompare(b.date));
+                showToast(`Đã lưu ngày ${displayDate} (${total} đơn)`);
+            }
+            localStorage.setItem(STORAGE_KEYS.HISTORY, JSON.stringify(historyData));
+            renderOverview();
+            renderHistory();
+        }
+
+        // --- THÊM MỨC CÂN NẶNG TÙY CHỈNH ---
+        function openAddTierModal() {
+            document.getElementById('new-tier-label').value = '';
+            document.getElementById('add-tier-modal').classList.remove('hidden');
+        }
+
+        function closeAddTierModal() {
+            document.getElementById('add-tier-modal').classList.add('hidden');
+        }
+
+        function addCustomTier() {
+            const label = document.getElementById('new-tier-label').value.trim();
+            if (!label) {
+                showToast('Vui lòng nhập tên mức cân nặng!', false);
+                return;
+            }
+            if (weightTiers.some(t => t.id === label)) {
+                showToast('Mức cân nặng này đã tồn tại!', false);
+                return;
+            }
+
+            // Lưu tạm giá trị đang nhập hiện tại
+            const currentValues = {};
+            weightTiers.forEach(t => {
+                const el = document.getElementById(`input-${safeId(t.id)}`);
+                currentValues[t.id] = el ? (parseInt(el.value) || 0) : 0;
+            });
+
+            weightTiers.push({ id: label, label: label, isHeavy: true });
+            localStorage.setItem(STORAGE_KEYS.TIERS, JSON.stringify(weightTiers));
+
+            renderWeightInputs();
+            // Khôi phục lại giá trị đang nhập
+            weightTiers.forEach(t => {
+                const el = document.getElementById(`input-${safeId(t.id)}`);
+                if (el && currentValues[t.id]) el.value = currentValues[t.id];
+            });
+            calculateCurrentInputTotal();
+            closeAddTierModal();
+            showToast(`Đã thêm mức "${label}"`);
+        }
+
+        // --- TAB 3: LỊCH SỬ ---
+        function renderHistory() {
+            const listEl = document.getElementById('history-list');
+            const sorted = [...historyData].sort((a, b) => b.date.localeCompare(a.date));
+
+            if (sorted.length === 0) {
+                listEl.innerHTML = `<div class="p-8 text-center text-sm text-slate-400">Chưa có dữ liệu ngày nào được lưu.</div>`;
+                return;
+            }
+
+            listEl.innerHTML = sorted.map(item => {
+                const deliveredTotal = getDayTotalOrders(item, 'delivered');
+                const pickedTotal = getDayTotalOrders(item, 'picked');
+                const returnedTotal = getDayTotalOrders(item, 'returned');
+
+                const detailsBadge = weightTiers
+                    .filter(t => (item.counts && item.counts[t.id] > 0))
+                    .map(t => `<span class="inline-block bg-slate-100 text-slate-700 text-[11px] font-medium px-2 py-0.5 rounded-lg mr-1.5 mb-1.5">${t.label}: <b class="text-slate-900">${item.counts[t.id]}</b></span>`)
+                    .join('');
+
+                return `
+                    <div class="p-4 hover:bg-slate-50 transition">
+                        <div class="flex items-start justify-between mb-2">
+                            <div>
+                                <div class="flex items-center flex-wrap gap-1.5">
+                                    <span class="font-extrabold text-slate-800 text-base mr-1">Ngày ${item.displayDate}</span>
+                                    <span class="bg-spx-light text-spx text-xs font-bold px-2 py-0.5 rounded-full">Giao: ${deliveredTotal}</span>
+                                    ${pickedTotal > 0 ? `<span class="bg-blue-50 text-blue-600 text-xs font-bold px-2 py-0.5 rounded-full">Lấy: ${pickedTotal}</span>` : ''}
+                                    ${returnedTotal > 0 ? `<span class="bg-amber-50 text-amber-600 text-xs font-bold px-2 py-0.5 rounded-full">Trả: ${returnedTotal}</span>` : ''}
+                                </div>
+                            </div>
+                            <div class="flex space-x-1.5">
+                                <button onclick="editDay('${item.date}')" class="p-2 rounded-xl bg-slate-100 text-slate-600 hover:bg-spx-light hover:text-spx transition" title="Sửa">
+                                    <i data-lucide="edit-3" class="w-4 h-4"></i>
+                                </button>
+                                <button onclick="deleteDay('${item.date}')" class="p-2 rounded-xl bg-slate-100 text-slate-500 hover:bg-red-50 hover:text-red-500 transition" title="Xóa">
+                                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                </button>
+                            </div>
+                        </div>
+                        <div class="mt-2 flex flex-wrap">${detailsBadge}</div>
+                    </div>
+                `;
+            }).join('');
+
+            lucide.createIcons();
+        }
+
+        function editDay(dateStr) {
+            const item = historyData.find(x => x.date === dateStr);
+            if (!item) return;
+            document.getElementById('input-date').value = item.date;
+            weightTiers.forEach(t => {
+                const el = document.getElementById(`input-${safeId(t.id)}`);
+                if (el) el.value = item.counts[t.id] || 0;
+            });
+            calculateCurrentInputTotal();
+            switchTab('input');
+            showToast(`Đang chỉnh sửa ngày ${item.displayDate}`);
+        }
+
+        function deleteDay(dateStr) {
+            const item = historyData.find(x => x.date === dateStr);
+            historyData = historyData.filter(x => x.date !== dateStr);
+            localStorage.setItem(STORAGE_KEYS.HISTORY, JSON.stringify(historyData));
+            renderOverview();
+            renderHistory();
+            showToast(`Đã xóa ngày ${item ? item.displayDate : ''}`);
+        }
+
+        function restoreSampleData() {
+            weightTiers = JSON.parse(JSON.stringify(DEFAULT_TIERS));
+            historyData = JSON.parse(JSON.stringify(SAMPLE_HISTORY));
+            localStorage.setItem(STORAGE_KEYS.TIERS, JSON.stringify(weightTiers));
+            localStorage.setItem(STORAGE_KEYS.HISTORY, JSON.stringify(historyData));
+            renderWeightInputs();
+            renderOverview();
+            renderHistory();
+            showToast('Đã khôi phục đủ 23 ngày mẫu (Tháng 12/2026)');
+        }
+
+        // --- XUẤT BÁO CÁO ZALO ---
+        function openExportModal() {
+            const sorted = [...historyData].sort((a, b) => a.date.localeCompare(b.date));
+            let totalDelivered = 0;
+            let totalPicked = 0;
+            let totalReturned = 0;
+
+            let lines = ['BÁO CÁO NĂNG SUẤT SPX (T12/2026)', '================================'];
+
+            sorted.forEach(item => {
+                const d = getDayTotalOrders(item, 'delivered');
+                const p = getDayTotalOrders(item, 'picked');
+                const r = getDayTotalOrders(item, 'returned');
+                totalDelivered += d;
+                totalPicked += p;
+                totalReturned += r;
+                let line = `• ${item.displayDate}: Giao ${d}`;
+                if (p > 0) line += ` | Lấy ${p}`;
+                if (r > 0) line += ` | Trả ${r}`;
+                lines.push(line);
+            });
+
+            lines.push('================================');
+            lines.push(`Tổng ngày làm việc: ${sorted.length} ngày`);
+            lines.push(`Tổng đơn đã giao: ${totalDelivered.toLocaleString('vi-VN')} đơn`);
+            lines.push(`Tổng đơn đã lấy: ${totalPicked.toLocaleString('vi-VN')} đơn`);
+            lines.push(`Tổng đơn đã trả: ${totalReturned.toLocaleString('vi-VN')} đơn`);
+
+            const sumTypeFee = (type) => {
+                const map = {};
+                sorted.forEach(day => {
+                    const c = getCountsByType(day, type);
+                    Object.keys(c).forEach(k => map[k] = (map[k] || 0) + (parseInt(c[k]) || 0));
+                });
+                return Object.keys(map).reduce((sum, k) => sum + calculateFee(map[k], k, type), 0);
+            };
+            const fD = sumTypeFee('delivered');
+            const fP = sumTypeFee('picked');
+            const fR = sumTypeFee('returned');
+            const fRank = (fD + fP + fR) * (currentRankPct / 100);
+            const fBase = sorted.length * BASE_SALARY_PER_DAY;
+            const rankObj = RANK_OPTIONS.find(x => x.value === currentRankPct);
+            lines.push('--------------------------------');
+            lines.push(`Phí đơn giao (Bảng 5): ${formatVND(fD)}`);
+            lines.push(`Phí đơn lấy (Bảng 4): ${formatVND(fP)}`);
+            lines.push(`Phí đơn hoàn (Bảng 6): ${formatVND(fR)}`);
+            lines.push(`Thưởng thứ hạng (${rankObj ? rankObj.label : ''} - ${currentRankPct}%): ${formatVND(fRank)}`);
+            lines.push(`Phí khoảng cách theo bưu cục: ${formatVND(currentDistanceFee)}`);
+            lines.push(`Lương cơ bản (${sorted.length} ngày x 159.200 đ): ${formatVND(fBase)}`);
+            lines.push(`TỔNG THU NHẬP: ${formatVND(fD + fP + fR + fRank + currentDistanceFee + fBase)}`);
+            document.getElementById('export-text').value = lines.join('\n');
+            document.getElementById('export-modal').classList.remove('hidden');
+        }
+
+        function closeExportModal() {
+            document.getElementById('export-modal').classList.add('hidden');
+        }
+
+        function copyExportText() {
+            const textarea = document.getElementById('export-text');
+            textarea.select();
+            document.execCommand('copy');
+            showToast('Đã sao chép báo cáo để gửi Zalo!');
+            closeExportModal();
+        }
+    </script>
+</body>
+</html>
